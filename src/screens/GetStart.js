@@ -1,60 +1,46 @@
-import React, {Component} from 'react';
-import {View, Text, StyleSheet, Image, Dimensions} from 'react-native';
-import GradientBackground from '../components/GradientBackground';
-import GradientButton from '../components/GradientButton';
-import { RFValue } from 'react-native-responsive-fontsize';
+import React from 'react';
+import {StyleSheet, Text, View} from 'react-native';
+import AuroraBackground from '../components/glass/AuroraBackground';
+import BrandLockup from '../components/glass/BrandLockup';
+import GlassButton from '../components/glass/GlassButton';
+import {C} from '../components/glass/tokens';
 
-const { width, height } = Dimensions.get('window');
-
-class GetStart extends Component {
-  render() {
-    return (
-      <GradientBackground>
-        <View style={styles.container}>
-          <Image
-            source={require('../assets/scannericon.png')}
-            style={styles.logo}
-          />
-          <Text style={styles.firstText}>
-            Explore powerful tools for hassle-free event ticket scanning -
-            totally free!
-          </Text>
-          <GradientButton
-            text="Let's Start  ➔"
-            onPress={() => this.props.navigation.navigate('Events')}
-            style={styles.gradientBtn}
-          />
-        </View>
-      </GradientBackground>
-    );
-  }
-}
+const GetStart = ({navigation}) => (
+  <AuroraBackground>
+    <View style={styles.container}>
+      <BrandLockup width={256} style={styles.logo} />
+      <Text style={styles.title} accessibilityRole="header">
+        Welcome to{'\n'}WaveScan
+      </Text>
+      <Text style={styles.subtitle}>
+        Explore powerful tools for hassle-free event ticket scanning, totally free!
+      </Text>
+      <GlassButton
+        text="Let’s Start"
+        icon="chevron-forward"
+        onPress={() => navigation.navigate('Login')}
+      />
+    </View>
+  </AuroraBackground>
+);
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: width * 0.05,
-  },
-  firstText:{
+  container: {flex: 1, justifyContent: 'center', paddingHorizontal: 28},
+  logo: {marginBottom: 38},
+  title: {
+    color: C.text,
+    fontSize: 32,
+    lineHeight: 39,
+    fontWeight: '800',
     textAlign: 'center',
-    marginTop: height * 0.05,
-    color: '#fff',
-    fontSize: RFValue(13),
+    marginBottom: 14,
   },
-  logo: {
-    width: width * 0.3,
-    height: height * 0.3,
-    resizeMode: 'contain',
-    marginTop: height * 0.1,
-    marginBottom: height * 0.03,
-    alignSelf: 'center',
-  },
-  gradientBtn:{
-    width: width * 0.5,
-    height: height * 0.06,
-    marginTop: 20,
+  subtitle: {
+    color: C.muted,
+    fontSize: 15,
+    lineHeight: 19,
+    textAlign: 'center',
+    marginBottom: 32,
   },
 });
 

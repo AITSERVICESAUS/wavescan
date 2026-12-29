@@ -1,7 +1,8 @@
+const {apiFetch} = require('./http');
 const checkLogin = async (token) => (
    
 
-    fetch(token[0]+'wp-json/meup/v1/check_login/',
+    apiFetch(token[0]+'wp-json/meup/v1/check_login/',
     {
         method: 'POST',
         headers: {

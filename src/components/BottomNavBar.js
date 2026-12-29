@@ -1,182 +1,128 @@
 import React from 'react';
-import {
-  TouchableOpacity,
-  View,
-  Text,
-  StyleSheet,
-  Image,
-  Dimensions,
-} from 'react-native';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {RFValue} from 'react-native-responsive-fontsize';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import GlassSurface from './glass/GlassSurface';
+import {BRAND_GLASS, C} from './glass/tokens';
 
-const {width, height} = Dimensions.get('window');
+const BAR_HEIGHT = 67;
 
-const COLORS = {
-  active: '#7C3AED',        // purple
-  inactive: '#8A8F9C',      // gray
-  barBg: 'rgba(12, 18, 34, 0.92)',
-  barBorder: 'rgba(255,255,255,0.10)',
-  bubbleIdle: '#1B2238',
-  white: '#FFFFFF',
+/** Space the bar takes up, for padding the content above it. */
+export const useNavBarHeight = () => BAR_HEIGHT + useSafeAreaInsets().bottom;
+
+// Which tab is highlighted on each screen.
+const TAB_FOR_ROUTE = {
+  ListTickets: 'ListTickets',
+  SecuritySettings: 'ListTickets',
+  ScanBarcode: 'ScanBarcode',
+  History: 'History',
+  TicketView: 'History',
+};
+
+const Tab = ({label, icon, active, onPress}) => {
+  const color = active ? C.pink : C.muted;
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({pressed}) => [styles.tab, pressed && styles.pressed]}
+      accessibilityRole="tab"
+      accessibilityLabel={label}
+      accessibilityState={{selected: active}}>
+      <Icon name={icon} size={22} color={color} />
+      <Text style={[styles.label, {color}]} maxFontSizeMultiplier={1.2}>
+        {label}
+      </Text>
+    </Pressable>
+  );
 };
 
 const BottomNavBar = () => {
   const navigation = useNavigation();
   const route = useRoute();
+  const height = useNavBarHeight();
 
-  const currentRoute = route.name;
+  // The open event is the Event Details screen below us in the stack.
+  const routes = navigation.getState().routes;
+  const event = routes.find(r => r.name === 'ListTickets')?.params;
+  if (!event) {
+    return null; // e.g. Settings opened from the events list
+  }
 
-  const isHistory = currentRoute === 'History';
-  const isEvents = currentRoute === 'Events';
-  const isScan = currentRoute === 'ScanBarcode';
+  const active = TAB_FOR_ROUTE[route.name];
 
-  const tintFor = isActive => (isActive ? COLORS.active : COLORS.inactive);
-
-  const handleHistoryPress = async () => {
-    try {
-      const eid = await AsyncStorage.getItem('@selectedEid');
-      if (eid) {
-        navigation.navigate('History', {eid: parseInt(eid, 10)});
-      } else {
-        alert('Please select an event first.');
-      }
-    } catch {
-      alert('Failed to load event.');
+  // Reuse or replace screens instead of stacking them, so only one camera is
+  // ever mounted and Back stays predictable.
+  const go = target => {
+    if (route.name === target) {
+      return;
     }
-  };
-
-  const handleScanPress = async () => {
-    const eid = await AsyncStorage.getItem('@selectedEid');
-    if (eid) {
-      navigation.navigate('ScanBarcode', {eid: parseInt(eid, 10)});
+    if (routes.some(r => r.name === target)) {
+      navigation.popTo(target, undefined, {merge: true});
+    } else if (route.name === 'ListTickets') {
+      navigation.navigate(target, {eid: event.eid});
     } else {
-      alert('Please select an event first.');
+      navigation.replace(target, {eid: event.eid});
     }
   };
 
   return (
-    <View style={styles.wrapper}>
-      <View style={styles.bottomNavbarContainer}>
+    <View style={[styles.bar, {height}]} accessibilityRole="tablist">
+      <Tab label="History" icon="history" active={active === 'History'} onPress={() => go('History')} />
 
-        {/* History (original icon restored) */}
-        <TouchableOpacity
-          onPress={handleHistoryPress}
-          style={styles.tabBtn}
-          activeOpacity={0.85}>
-          <Image
-            source={require('../assets/history.png')} // ✅ original icon
-            style={[
-              styles.icon,
-              {tintColor: tintFor(isHistory)},
-            ]}
-            resizeMode="contain"
-          />
-          <Text style={[styles.navText, {color: tintFor(isHistory)}]}>
-            History
-          </Text>
-        </TouchableOpacity>
-
-        {/* Scan bubble */}
-        <View style={styles.scanSlot}>
-          <TouchableOpacity
-            onPress={handleScanPress}
-            activeOpacity={0.9}
-            style={[
-              styles.scanBubble,
-              {backgroundColor: isScan ? COLORS.active : COLORS.bubbleIdle},
-            ]}>
-            <Image
-              source={require('../assets/scannericon.png')}
-              style={styles.scanIcon}
-              resizeMode="contain"
-            />
-          </TouchableOpacity>
-        </View>
-
-        {/* Events */}
-        <TouchableOpacity
-          onPress={() => navigation.navigate('Events')}
-          style={styles.tabBtn}
-          activeOpacity={0.85}>
-          <Image
-            source={require('../assets/event.png')}
-            style={[
-              styles.icon,
-              {tintColor: tintFor(isEvents)},
-            ]}
-            resizeMode="contain"
-          />
-          <Text style={[styles.navText, {color: tintFor(isEvents)}]}>
-            Events
-          </Text>
-        </TouchableOpacity>
-
+      <View style={styles.tab}>
+        <Pressable
+          onPress={() => go('ScanBarcode')}
+          style={styles.scan}
+          accessibilityRole="tab"
+          accessibilityLabel="Scan"
+          accessibilityState={{selected: active === 'ScanBarcode'}}>
+          <GlassSurface radius={22} colors={BRAND_GLASS} interactive />
+          <View style={styles.scanIcon} pointerEvents="none">
+            <Icon name="line-scan" size={28} color="#FFFFFF" />
+          </View>
+        </Pressable>
+        <Text
+          style={[styles.label, {color: active === 'ScanBarcode' ? C.pink : C.muted}]}
+          maxFontSizeMultiplier={1.2}>
+          Scan
+        </Text>
       </View>
+
+      <Tab
+        label="Event"
+        icon="calendar-blank-outline"
+        active={active === 'ListTickets'}
+        onPress={() => go('ListTickets')}
+      />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  wrapper: {
+  bar: {
     position: 'absolute',
-    left: 18,
-    right: 18,
-    bottom: 18,
-  },
-
-  bottomNavbarContainer: {
+    left: 0,
+    right: 0,
+    bottom: 0,
     flexDirection: 'row',
-    height: 68,
-    paddingHorizontal: width * 0.07,
-    backgroundColor: COLORS.barBg,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: COLORS.barBorder,
+    backgroundColor: 'rgba(10,10,18,0.94)',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.08)',
   },
-
-  tabBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 72,
+  tab: {flex: 1, height: BAR_HEIGHT, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 2},
+  label: {fontSize: 11, marginTop: 4},
+  pressed: {opacity: 0.6},
+  scan: {
+    width: 62,
+    height: 62,
+    borderRadius: 22,
+    shadowColor: '#A03BE8',
+    shadowOpacity: 0.55,
+    shadowRadius: 16,
+    shadowOffset: {width: 0, height: 4},
   },
-
-  icon: {
-    width: RFValue(22),
-    height: RFValue(22),
-    marginBottom: 6,
-  },
-
-  navText: {
-    fontSize: RFValue(10),
-    fontWeight: '600',
-  },
-
-  scanSlot: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 90,
-  },
-
-  scanBubble: {
-    width: 66,
-    height: 66,
-    borderRadius: 33,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: -28,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.18)',
-  },
-
-  scanIcon: {
-    width: RFValue(28),
-    height: RFValue(28),
-    tintColor: '#FFFFFF',
-  },
+  scanIcon: {...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center'},
 });
 
 export default BottomNavBar;

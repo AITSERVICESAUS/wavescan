@@ -1,31 +1,21 @@
-// src/screens/SecuritySettingsScreen.js
-import React, { Component } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  Switch,
-  TouchableOpacity,
-  StatusBar,
-  Platform,
-  Image,
-} from 'react-native';
+// Settings: scan feedback, Secure Unlock, account.
+import React, {Component} from 'react';
+import {Platform, Pressable, StyleSheet, Switch, Text, Vibration, View} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Keychain from 'react-native-keychain';
-import GradientBackground from '../components/GradientBackground';
-import CustomAlert from '../components/CustomAlert';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { RFValue } from 'react-native-responsive-fontsize';
-import { deviceRegisterApi, deviceRevokeApi } from '../api/DeviceAuthApi';
-import { theme } from '../theme/theme';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 
-const UI = {
-  pad: 16,
-  text: '#FFFFFF',
-  muted: 'rgba(255,255,255,0.65)',
-  card: 'rgba(255,255,255,0.06)',
-  border: 'rgba(255,255,255,0.10)',
-};
+import {deviceRegisterApi, deviceRevokeApi} from '../api/DeviceAuthApi';
+import BottomNavBar from '../components/BottomNavBar';
+import CustomAlert from '../components/CustomAlert';
+import {Card} from '../components/glass/Card';
+import FormScreen from '../components/glass/FormScreen';
+import GlassButton from '../components/glass/GlassButton';
+import {HAS_LIQUID_GLASS} from '../components/glass/GlassSurface';
+import ScreenHeader from '../components/glass/ScreenHeader';
+import {C} from '../components/glass/tokens';
+import LogoutAlert from '../components/LogoutAlert';
+import {loadFeedbackSettings, playBeep, saveBeep, saveVibrate} from '../utils/scanFeedback';
 
 // Storage keys
 const DEVICE_ID_KEY = '@device_id';
@@ -67,10 +57,31 @@ async function wipeSecureUnlockLocal() {
   } catch (e) {}
 }
 
+const ToggleRow = ({icon, title, subtitle, ...switchProps}) => (
+  <View style={styles.row}>
+    <Icon name={icon} size={22} color={C.pink} />
+    <View style={styles.rowText}>
+      <Text style={styles.rowTitle}>{title}</Text>
+      <Text style={styles.rowSubtitle}>{subtitle}</Text>
+    </View>
+    <View style={HAS_LIQUID_GLASS && styles.wideSwitch}>
+      <Switch
+        accessibilityLabel={title}
+        trackColor={{false: '#3C3C43', true: C.success}}
+        thumbColor="#FFFFFF"
+        {...switchProps}
+      />
+    </View>
+  </View>
+);
+
 export default class SecuritySettingsScreen extends Component {
   state = {
     enabled: false,
     busy: false,
+    vibrate: true,
+    beep: false,
+    askLogout: false,
 
     alertVisible: false,
     alertTitle: '',
@@ -95,7 +106,24 @@ export default class SecuritySettingsScreen extends Component {
 
   loadState = async () => {
     const enabled = (await AsyncStorage.getItem(BIO_ENABLED_KEY)) === '1';
-    this.setState({ enabled });
+    this.setState({ enabled, ...(await loadFeedbackSettings()) });
+  };
+
+  // Each toggle plays a sample when switched on.
+  onVibrate = on => {
+    this.setState({vibrate: on});
+    saveVibrate(on);
+    if (on) {
+      Vibration.vibrate(200);
+    }
+  };
+
+  onBeep = on => {
+    this.setState({beep: on});
+    saveBeep(on);
+    if (on) {
+      playBeep();
+    }
   };
 
   // ✅ Back button (like History)
@@ -253,60 +281,70 @@ export default class SecuritySettingsScreen extends Component {
   };
 
   render() {
-    const { enabled, busy } = this.state;
+    const {enabled, busy, vibrate, beep} = this.state;
 
     return (
       <>
-        <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
-        <GradientBackground>
-          <SafeAreaView style={styles.safe}>
-            {/* ✅ Header row with Back button */}
-            <View style={styles.headerRow}>
-              <TouchableOpacity
-                onPress={this.handleBack}
-                style={styles.backBtn}
-                activeOpacity={0.85}
-              >
-                <Image
-                  source={require('../assets/back.png')}
-                  style={styles.backIcon}
-                  resizeMode="contain"
-                />
-              </TouchableOpacity>
+        <FormScreen top={10} footer={<BottomNavBar />}>
+          <ScreenHeader title="Settings" onBack={this.handleBack} />
 
-              <Text style={styles.headerTitle}>Security</Text>
+          <Text style={styles.section}>SCAN FEEDBACK</Text>
+          <Card style={styles.card}>
+            <ToggleRow
+              icon="vibrate"
+              title="Vibrate"
+              subtitle="Vibration when scan is done."
+              value={vibrate}
+              onValueChange={this.onVibrate}
+            />
+            <ToggleRow
+              icon="bell-outline"
+              title="Beep"
+              subtitle="Beep when scan is done."
+              value={beep}
+              onValueChange={this.onBeep}
+            />
+          </Card>
 
-              {/* spacer to keep title centered */}
-              <View style={{ width: 40 }} />
-            </View>
+          <Text style={styles.section}>SECURITY</Text>
+          <Card style={styles.card}>
+            <ToggleRow
+              icon="lock-outline"
+              title="Secure Unlock"
+              subtitle={
+                Platform.OS === 'ios'
+                  ? 'Unlock WaveScan with Face ID, Touch ID or passcode.'
+                  : 'Unlock WaveScan with your fingerprint or screen lock.'
+              }
+              value={enabled}
+              onValueChange={this.onToggle}
+              disabled={busy}
+            />
+            <View style={styles.divider} />
+            <Pressable
+              accessibilityRole="button"
+              onPress={this.changeAccount}
+              disabled={busy}
+              style={({pressed}) => [styles.link, pressed && styles.pressed]}>
+              <Text style={styles.rowTitle}>Change Account</Text>
+              <Icon name="chevron-right" size={22} color={C.muted} />
+            </Pressable>
+          </Card>
 
-            <View style={styles.container}>
-              <View style={styles.card}>
-                <Text style={styles.title}>Secure Unlock</Text>
-                <Text style={styles.desc}>
-                  Enable Secure Unlock to quickly unlock WaveScan on this device.
-                  {Platform.OS === 'android'
-                    ? ' Android will use fingerprint (if available) or device PIN/pattern/password.'
-                    : ' iOS can use Face ID / Touch ID / Passcode.'}
-                </Text>
+          <GlassButton
+            variant="danger"
+            text="Logout"
+            icon={<Icon name="logout" size={18} color={C.dangerText} />}
+            onPress={() => this.setState({askLogout: true})}
+            disabled={busy}
+            style={styles.logout}
+          />
+        </FormScreen>
 
-                <View style={styles.row}>
-                  <Text style={styles.rowText}>Enable Secure Unlock</Text>
-                  <Switch value={enabled} onValueChange={this.onToggle} disabled={busy} />
-                </View>
-
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={this.changeAccount}
-                  style={[styles.btn, { marginTop: 14 }]}
-                  disabled={busy}
-                >
-                  <Text style={styles.btnText}>Change Account</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </SafeAreaView>
-        </GradientBackground>
+        <LogoutAlert
+          visible={this.state.askLogout}
+          onClose={() => this.setState({askLogout: false})}
+        />
 
         <CustomAlert
           visible={this.state.alertVisible}
@@ -321,83 +359,16 @@ export default class SecuritySettingsScreen extends Component {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-
-  headerRow: {
-    marginTop: theme.spacing.headerTop,
-    marginBottom: theme.spacing.headerBottom,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-
-  headerTitle: {
-    color: theme.colors.text,
-    fontSize: RFValue(16),
-    fontWeight: '900',
-  },
-
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...theme.shadow.card,
-  },
-
-  backIcon: {
-    width: 18,
-    height: 18,
-    tintColor: theme.colors.text,
-  },
-
-  container: { flex: 1, padding: UI.pad, justifyContent: 'center' },
-
-  card: {
-    backgroundColor: UI.card,
-    borderWidth: 1,
-    borderColor: UI.border,
-    borderRadius: 18,
-    padding: 16,
-  },
-
-  title: {
-    fontSize: RFValue(16),
-    color: UI.text,
-    marginBottom: 8,
-    fontWeight: '900',
-  },
-
-  desc: {
-    color: UI.muted,
-    fontSize: RFValue(12),
-    lineHeight: 18,
-    marginBottom: 14,
-    fontWeight: '600',
-  },
-
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-  },
-
-  rowText: { color: UI.text, fontSize: RFValue(13), fontWeight: '700' },
-
-  btn: {
-    height: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: UI.border,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  btnText: { color: UI.text, fontSize: RFValue(13), fontWeight: '800' },
+  section: {color: C.muted, fontSize: 12, letterSpacing: 0.8, marginLeft: 4, marginTop: 8, marginBottom: 8},
+  card: {paddingHorizontal: 16, paddingVertical: 8, marginBottom: 8},
+  row: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8},
+  rowText: {flex: 1},
+  // iOS 26+ switches are 63x28, but RN 0.79 still lays them out as 51x31.
+  wideSwitch: {width: 63, height: 28, alignItems: 'flex-start'},
+  rowTitle: {color: C.text, fontSize: 15, fontWeight: '600'},
+  rowSubtitle: {color: C.muted, fontSize: 12, lineHeight: 15},
+  divider: {height: 1, backgroundColor: 'rgba(255,255,255,0.1)', marginTop: 6},
+  link: {minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  pressed: {opacity: 0.6},
+  logout: {marginTop: 8},
 });

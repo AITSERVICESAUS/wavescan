@@ -1,346 +1,119 @@
-import React, { Component } from 'react';
-import {
-  Text,
-  View,
-  StyleSheet,
-  StatusBar,
-  TouchableOpacity,
-  Image,
-  ActivityIndicator,
-  Alert,
-  Dimensions,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import GradientBackground from '../components/GradientBackground';
-import BottomNavBar from '../components/BottomNavBar';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {ActivityIndicator, RefreshControl, StyleSheet, Text, View} from 'react-native';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+
 import TicketDetail from '../api/TicketDetails';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { RFValue } from 'react-native-responsive-fontsize';
-import { theme } from '../theme/theme';
+import BottomNavBar from '../components/BottomNavBar';
+import {Card, InfoRow, SourcePill} from '../components/glass/Card';
+import FormScreen from '../components/glass/FormScreen';
+import ScreenHeader from '../components/glass/ScreenHeader';
+import {C} from '../components/glass/tokens';
+import {decodeHtml, formatTime, shortCode, statusMeta, ticketSource} from '../utils/tickets';
 
-const { height, width } = Dimensions.get('window');
+const TicketView = ({navigation, route}) => {
+  const {ticketNum, ticket: fromHistory} = route.params;
+  // Show what History already loaded straight away, then refresh it.
+  const [ticket, setTicket] = useState(fromHistory?._enriched ? fromHistory : null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const mounted = useRef(true);
 
-const logJson = (label, data) => {
-  try {
-    console.log(
-      `\n===== ${label} =====\n${JSON.stringify(data, null, 2)}\n====================\n`,
-    );
-  } catch (e) {
-    console.log(`\n===== ${label} (raw) =====\n`, data);
-  }
+  const load = useCallback(async () => {
+    const detail = await TicketDetail(ticketNum);
+    if (mounted.current) {
+      setTicket(current => detail || current);
+      setLoading(false);
+    }
+  }, [ticketNum]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await load();
+    if (mounted.current) {
+      setRefreshing(false);
+    }
+  }, [load]);
+
+  useEffect(() => {
+    mounted.current = true;
+    load();
+    return () => {
+      mounted.current = false;
+    };
+  }, [load]);
+
+  const status = statusMeta(ticket?.ticket_status);
+  const source = ticketSource(ticket);
+
+  return (
+    <FormScreen
+      top={10}
+      footer={<BottomNavBar />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.magenta} colors={[C.magenta]} />}>
+      <ScreenHeader title="Ticket Details" onBack={() => navigation.goBack()} />
+
+      {ticket ? (
+        <Card style={styles.card}>
+          <View style={styles.top}>
+            <View style={styles.icon}>
+              <Icon name="ticket-confirmation-outline" size={24} color={C.pink} />
+            </View>
+            <View style={styles.info}>
+              <Text style={styles.title} numberOfLines={2}>
+                {decodeHtml(ticket.event_title) || 'Ticket'}
+              </Text>
+              <Text style={styles.muted}>{shortCode(ticket.qr_code)}</Text>
+              {!!ticket.customer_name && <Text style={styles.name}>{ticket.customer_name}</Text>}
+              {!!ticket.checkin_time && (
+                <Text style={styles.muted}>{formatTime(ticket.checkin_time, {year: true})}</Text>
+              )}
+            </View>
+          </View>
+
+          <View style={styles.dashClip}>
+            <View style={styles.dash} />
+          </View>
+
+          <InfoRow label="Status" color={status.color}>
+            {status.label}
+          </InfoRow>
+          <InfoRow label="Type">{String(ticket.ticket_type || 'N/A')}</InfoRow>
+          {!!source && (
+            <InfoRow label="Source">
+              <SourcePill source={source} />
+            </InfoRow>
+          )}
+        </Card>
+      ) : loading ? (
+        <ActivityIndicator size="large" color={C.magenta} style={styles.empty} />
+      ) : (
+        <Text style={[styles.empty, styles.emptyText]}>Couldn’t load this ticket.</Text>
+      )}
+    </FormScreen>
+  );
 };
 
-class TicketView extends Component {
-  state = {
-    ticketData: null,
-    loading: true,
-  };
-
-  componentDidMount() {
-    this.initializedData();
-  }
-
-  decodeHtml = (str) => {
-    if (!str) return '';
-    return String(str)
-      .replace(/&#038;/g, '&')
-      .replace(/&amp;/g, '&')
-      .replace(/&#8211;/g, '–')
-      .replace(/&nbsp;/g, ' ')
-      .trim();
-  };
-
-  formatTime = (value) => {
-    if (!value) return '';
-    const d = new Date(value);
-    if (isNaN(d.getTime())) return String(value);
-    return d.toLocaleString(undefined, {
-      weekday: 'short',
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
-  getStatusMeta = (status) => {
-    const s = String(status || '').toLowerCase().trim();
-    if (s === 'checked') return { label: 'Checked In', color: theme.colors.success };
-    if (s === 'invalid') return { label: 'Invalid', color: theme.colors.danger };
-    if (!s) return { label: 'Not Checked', color: theme.colors.textMuted };
-    return { label: s, color: theme.colors.textMuted };
-  };
-
-  async initializedData() {
-    const { ticketNum } = this.props.route?.params || {};
-    try {
-      const ticket = await TicketDetail(ticketNum);
-      logJson('TicketDetail result (TicketView)', ticket);
-
-      if (ticket) {
-        // Normalize + decode title (fixes &#8211; issue)
-        const normalized = {
-          ...ticket,
-          event_title: this.decodeHtml(ticket.event_title),
-        };
-
-        this.setState({
-          ticketData: normalized,
-          loading: false,
-        });
-      } else {
-        this.setState({ loading: false });
-        Alert.alert('Error', 'Failed to load ticket details.');
-      }
-    } catch (err) {
-      console.error('❌ Error loading ticket detail:', err);
-      this.setState({ loading: false });
-      Alert.alert('Error', 'Something went wrong.');
-    }
-  }
-
-  // Match History behavior: avoid stack back-trace loops
-  handleBack = async () => {
-    let eid = this.props.route?.params?.eid;
-    if (!eid) {
-      eid = await AsyncStorage.getItem('@selectedEid');
-    }
-
-    this.props.navigation.navigate('History', {
-      eid: eid ? parseInt(eid, 10) : null,
-    });
-  };
-
-  render() {
-    const { loading, ticketData } = this.state;
-
-    const meta = this.getStatusMeta(ticketData?.ticket_status);
-    const timeText = this.formatTime(ticketData?.checkin_time);
-
-    return (
-      <>
-        <StatusBar translucent backgroundColor="transparent" barStyle="light-content" />
-        <GradientBackground>
-          {/* IMPORTANT: Do NOT add horizontal padding here (GradientBackground already does it like History) */}
-          <SafeAreaView style={styles.safe}>
-            {/* Header */}
-            <View style={styles.headerRow}>
-              <TouchableOpacity onPress={this.handleBack} style={styles.backBtn} activeOpacity={0.85}>
-                <Image
-                  source={require('../assets/back.png')}
-                  style={styles.backIcon}
-                  resizeMode="contain"
-                />
-              </TouchableOpacity>
-
-              <Text style={styles.headerTitle}>Ticket Details</Text>
-
-              <View style={{ width: 40 }} />
-            </View>
-
-            {/* Content */}
-            {loading ? (
-              <ActivityIndicator size="90" color="#fff" style={styles.spinner} />
-            ) : ticketData ? (
-              <View style={styles.ticketCard}>
-                <View style={styles.ticketRow}>
-                  <View style={styles.qrBadge}>
-                    <Image
-                      source={require('../assets/qrCode.png')}
-                      style={styles.qrIcon}
-                      resizeMode="contain"
-                    />
-                  </View>
-
-                  <View style={styles.ticketInfo}>
-                    <Text style={styles.ticketTitle} numberOfLines={2}>
-                      {ticketData.event_title || 'Ticket'}
-                    </Text>
-
-                    <Text style={styles.qrText} numberOfLines={2} ellipsizeMode="middle">
-                      {ticketData.qr_code || ''}
-                    </Text>
-
-                    {!!ticketData.customer_name && (
-                      <Text style={styles.customerName} numberOfLines={1}>
-                        {ticketData.customer_name}
-                      </Text>
-                    )}
-
-                    {!!timeText && <Text style={styles.ticketDate}>{timeText}</Text>}
-                  </View>
-                </View>
-
-                <View style={styles.line} />
-
-                <View style={styles.infoRow}>
-                  <View style={styles.infoItem}>
-                    <Text style={styles.infoLabel}>Status</Text>
-                    <Text style={styles.infoLabel}>Type</Text>
-                  </View>
-
-                  <View style={styles.infoItemRight}>
-                    <Text style={[styles.infoValue, { color: meta?.color || theme.colors.textMuted }]}>
-                      {meta?.label || '—'}
-                    </Text>
-                    <Text style={styles.infoValueGold}>
-                      {ticketData.ticket_type || 'N/A'}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-            ) : (
-              <Text style={styles.noTicket}>No ticket data found.</Text>
-            )}
-          </SafeAreaView>
-
-          {/* Match History: BottomNavBar outside SafeAreaView */}
-          <BottomNavBar />
-        </GradientBackground>
-      </>
-    );
-  }
-}
-
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-
-  headerRow: {
-    marginTop: theme.spacing.headerTop,
-    marginBottom: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
+  card: {padding: 16},
+  top: {flexDirection: 'row', gap: 14},
+  icon: {
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    borderCurve: 'continuous',
+    backgroundColor: 'rgba(124,58,237,0.28)',
     alignItems: 'center',
     justifyContent: 'center',
-    ...theme.shadow.card,
   },
-
-    backIcon: {
-        width: 80,
-        height: 80
-
-    },
-
-  headerTitle: {
-    color: theme.colors.text,
-    fontSize: RFValue(16),
-    fontWeight: '900',
-  },
-
-  spinner: {
-    marginTop: height * 0.1,
-  },
-
-  ticketCard: {
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radius.card,
-    padding: theme.spacing.cardPadding,
-    ...theme.shadow.card,
-  },
-
-  ticketRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-
-  qrBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: 'rgba(124,58,237,0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(124,58,237,0.25)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-    marginTop: 2,
-  },
-
-  qrIcon: {
-    width: RFValue(22),
-    height: RFValue(22),
-    tintColor: theme.colors.primary,
-  },
-
-  ticketInfo: {
-    flex: 1,
-  },
-
-  ticketTitle: {
-    color: theme.colors.text,
-    fontSize: RFValue(14),
-    fontWeight: '900',
-    marginBottom: 6,
-  },
-
-  qrText: {
-    color: theme.colors.textSubtle,
-    fontSize: RFValue(11),
-    marginBottom: 6,
-  },
-
-  customerName: {
-    color: theme.colors.textMuted,
-    fontSize: RFValue(11),
-    marginBottom: 4,
-  },
-
-  ticketDate: {
-    color: theme.colors.textSubtle,
-    fontSize: RFValue(10),
-    marginTop: 2,
-  },
-
-  line: {
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
-    marginVertical: 14,
-  },
-
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-
-  infoItem: { flex: 1 },
-  infoItemRight: { flex: 1, alignItems: 'flex-end' },
-
-  infoLabel: {
-    color: theme.colors.textMuted,
-    fontSize: RFValue(12),
-    marginBottom: 6,
-    fontWeight: '700',
-  },
-
-  infoValue: {
-    fontSize: RFValue(12),
-    fontWeight: '900',
-    marginBottom: 6,
-  },
-
-  infoValueGold: {
-    color: '#FFD700',
-    fontSize: RFValue(12),
-    fontWeight: '900',
-  },
-
-  noTicket: {
-    color: theme.colors.text,
-    marginTop: height * 0.05,
-  },
+  info: {flex: 1},
+  title: {color: C.text, fontSize: 20, lineHeight: 24, fontWeight: '700'},
+  muted: {color: C.muted, fontSize: 13, lineHeight: 17},
+  name: {color: C.text, fontSize: 16, marginTop: 6},
+  // A dashed border only draws on all four sides, so clip a box to one edge.
+  dashClip: {height: 2, overflow: 'hidden', marginTop: 16, marginBottom: 10},
+  dash: {height: 6, borderWidth: 2, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.16)', marginHorizontal: -2},
+  empty: {marginTop: 80},
+  emptyText: {color: C.muted, fontSize: 15, textAlign: 'center'},
 });
 
 export default TicketView;
