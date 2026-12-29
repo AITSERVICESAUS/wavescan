@@ -1,346 +1,157 @@
-import React, { Component } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  FlatList,
-  StatusBar,
-  ActivityIndicator,
-  TouchableOpacity,
-  Image, // ✅ added
-} from 'react-native';
-
-import getToken from '../api/getToken';
-import EventsApi from '../api/EventsApi';
-import GradientBackground from '../components/GradientBackground';
-import GradientButton from '../components/GradientButton';
-import CustomAlert from '../components/CustomAlert';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { RFValue } from 'react-native-responsive-fontsize';
+import React, {useCallback, useEffect, useState} from 'react';
+import {ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 
-import { theme } from '../theme/theme';
+import {bridge} from '../api/wavescanBridge';
+import EventsApi from '../api/EventsApi';
+import getToken from '../api/getToken';
+import AuroraBackground from '../components/glass/AuroraBackground';
+import {Card} from '../components/glass/Card';
+import ScreenHeader, {IconButton} from '../components/glass/ScreenHeader';
+import {C, PAD} from '../components/glass/tokens';
+import LogoutAlert from '../components/LogoutAlert';
+import {decodeHtml} from '../utils/tickets';
 
-class Events extends Component {
-  constructor(props) {
-    super(props);
-    this.state = {
-      showLogoutAlert: false,
-      data: [],
-      loading: true,
-    };
-  }
+// "jane.doe@x.com" or "jane_doe" -> "Jane".
+const nameFromLogin = login => {
+  const first = String(login || '').split('@')[0].split(/[._\-\s]+/)[0];
+  return first ? first[0].toUpperCase() + first.slice(1) : '';
+};
 
-  componentDidMount() {
-    getToken()
-      .then(token => EventsApi(token))
-      .then(data =>
-        this.setState({
-          data: data?.status === 'SUCCESS' ? data.events : [],
-          loading: false,
-        })
-      )
-      .catch(err => {
-        console.log(err);
-        this.setState({ loading: false });
-      });
-  }
+const Events = ({navigation}) => {
+  const insets = useSafeAreaInsets();
+  const [events, setEvents] = useState([]);
+  const [status, setStatus] = useState('loading'); // loading | ready | failed
+  const [askLogout, setAskLogout] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [name, setName] = useState('');
+  const [serverMsg, setServerMsg] = useState('');
 
-  // ✅ NEW: go to settings
-  goToSettings = () => {
-    // Must exist in your navigator as a screen name
-    this.props.navigation.navigate('SecuritySettings');
-  };
-
-  confirmLogout = () => {
-    this.setState({ showLogoutAlert: true });
-  };
-
-  hideLogoutAlert = () => {
-    this.setState({ showLogoutAlert: false });
-  };
-
-  logout = async () => {
-    try {
-      await AsyncStorage.multiSet([
-        ['@token', ''],
-        ['@isLoggedIn', '0'],
-      ]);
-      this.setState({ showLogoutAlert: false });
-      this.props.navigation.reset({
-        index: 0,
-        routes: [{ name: 'Login' }],
-      });
-    } catch (error) {
-      console.error('Logout error:', error);
+  // pull: keep the current list on screen while it reloads.
+  const load = useCallback(async ({pull = false} = {}) => {
+    if (pull) {
+      setRefreshing(true);
+    } else {
+      setStatus('loading');
     }
-  };
+    try {
+      const session = await getToken();
+      const current = await bridge(session, 'events');
+      const data = current ? {...current, events: current.events.map(e => ({...e, bridge: true}))} : await EventsApi(session);
+      setEvents((data?.status === 'SUCCESS' && data.events) || []);
+      // Show why, when the server says no rather than sending an empty list.
+      setServerMsg(data?.status === 'SUCCESS' ? '' : String(data?.msg || ''));
+      setStatus('ready');
+    } catch (e) {
+      setEvents([]);
+      setStatus('failed');
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
-  renderItem = ({ item }) => {
+  useEffect(() => {
+    load();
+    // The login reply has no name field, so greet by the login name.
+    AsyncStorage.getItem('@email').then(email => setName(nameFromLogin(email)));
+  }, [load]);
+
+  const renderItem = ({item}) => {
+    const title = decodeHtml(item.post_title);
     return (
-      <View style={styles.card}>
-        <View style={styles.leftBlock}>
-          <Text style={styles.titleText} numberOfLines={2}>
-            {item.post_title}
+      <Pressable
+        accessibilityRole="button"
+        style={({pressed}) => pressed && styles.pressed}
+        onPress={() => navigation.navigate('ListTickets', {eid: parseInt(item.ID, 10), title, bridge: !!item.bridge})}>
+        <Card style={styles.card}>
+          <View style={styles.icon}>
+            <Icon name="calendar-blank-outline" size={22} color={C.pink} />
+          </View>
+          <Text style={styles.name} numberOfLines={2}>
+            {title}
           </Text>
-        </View>
-
-        <GradientButton
-          text="View"
-          onPress={() =>
-            this.props.navigation.navigate('ListTickets', {
-              eid: parseInt(item.ID, 10),
-              title: item.post_title,
-            })
-          }
-          style={styles.viewButton}
-          textStyle={styles.viewButtonText}
-        />
-      </View>
+          {item.bridge && <Text style={{color:C.pink,fontSize:12}}>{item.role === 'manager' ? 'Event Manager' : 'Scanner'}</Text>}
+          <Icon name="chevron-right"  size={22} color={C.muted} />
+        </Card>
+      </Pressable>
     );
   };
 
-  render() {
-    return (
-      <>
-        <StatusBar translucent backgroundColor="transparent" barStyle="light-content" />
-
-        <GradientBackground>
-          <SafeAreaView style={styles.safe}>
-            {/* ✅ Header row */}
-            <View style={styles.headerRow}>
-              {/* ✅ Settings button (same footprint as Logout to keep title centered) */}
-              <TouchableOpacity
-                onPress={this.goToSettings}
-                style={styles.settingsBtn}
-                activeOpacity={0.85}
-              >
-                <Image
-                  source={require('../assets/settings.png')}
-                  style={styles.settingsIcon}
-                  resizeMode="contain"
-                />
-              </TouchableOpacity>
-
-              <Text style={styles.headerTitle}>Events</Text>
-
-              <TouchableOpacity
-                onPress={this.confirmLogout}
-                style={styles.logoutBtn}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.logoutText}>Logout</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* ✅ Intro / Guidance Card */}
-            <View style={styles.introCard}>
-              <Text style={styles.introTitle}>Ready to Scan Tickets?</Text>
-              <Text style={styles.introSubtitle}>
-                Select an event to begin scanning and managing check-ins.
-              </Text>
-
-              <View style={styles.introHintRow}>
-                <View style={styles.introDot} />
-                <Text style={styles.introHintText}>
-                  You’ll see Scan + History after selecting an event.
-                </Text>
-              </View>
-            </View>
-
-            {/* List */}
-            {this.state.loading ? (
-              <ActivityIndicator size="70" color="#ffffff" style={styles.spinner} />
-            ) : (
-              <FlatList
-                data={this.state.data}
-                renderItem={this.renderItem}
-                keyExtractor={item => String(item.ID || item.post_title)}
-                contentContainerStyle={styles.listContent}
-                showsVerticalScrollIndicator={false}
-                ListEmptyComponent={
-                  <View style={styles.emptyContainer}>
-                    <Text style={styles.emptyText}>No events found</Text>
-                  </View>
-                }
-              />
-            )}
-
-            <CustomAlert
-              visible={this.state.showLogoutAlert}
-              title="Logout"
-              message="Are you sure you want to logout?"
-              onClose={this.hideLogoutAlert}
-              onConfirm={this.logout}
-              showCancel={true}
-              confirmText="Logout"
-              cancelText="Cancel"
+  return (
+    <AuroraBackground>
+      <FlatList
+        data={status === 'ready' ? events : []}
+        renderItem={renderItem}
+        keyExtractor={item => String(item.ID || item.post_title)}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{
+          paddingHorizontal: PAD,
+          paddingTop: insets.top + 10,
+          paddingBottom: insets.bottom + PAD,
+        }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load({pull: true})} tintColor={C.magenta} colors={[C.magenta]} />}
+        ListHeaderComponent={
+          <>
+            <ScreenHeader
+              title="Events"
+              right={
+                <>
+                  <IconButton
+                    label="Settings"
+                    onPress={() => navigation.navigate('SecuritySettings')}
+                    icon={<Icon name="tune-variant" size={20} color={C.text} />}
+                  />
+                  <IconButton
+                    label="Logout"
+                    onPress={() => setAskLogout(true)}
+                    icon={<Icon name="logout" size={20} color={C.text} />}
+                  />
+                </>
+              }
             />
-          </SafeAreaView>
-        </GradientBackground>
-      </>
-    );
-  }
-}
+            <Text style={styles.title} numberOfLines={2}>
+              {name ? `Welcome, ${name}` : 'Ready to scan?'}
+            </Text>
+            <Text style={styles.subtitle}>Choose an event to start checking in guests.</Text>
+          </>
+        }
+        ListEmptyComponent={
+          status === 'loading' ? (
+            <ActivityIndicator size="large" color={C.magenta} style={styles.empty} />
+          ) : (
+            <Pressable accessibilityRole="button" onPress={() => load()}>
+              <Text style={[styles.empty, styles.emptyText]}>
+                {status === 'failed' ? 'Couldn’t load events.' : serverMsg || 'No events found.'} Tap to refresh.
+              </Text>
+            </Pressable>
+          )
+        }
+      />
+      <LogoutAlert visible={askLogout} onClose={() => setAskLogout(false)} />
+    </AuroraBackground>
+  );
+};
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-  },
-
-  headerRow: {
-    marginTop: theme.spacing.headerTop,
-    marginBottom: theme.spacing.headerBottom,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-
-  headerTitle: {
-    color: theme.colors.text,
-    fontSize: RFValue(16),
-    fontWeight: '900',
-  },
-
-  // ✅ NEW: Settings button
-  settingsBtn: {
-    width: 72, // keeps title centered (matches logout footprint)
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
+  title: {color: C.text, fontSize: 26, lineHeight: 32, fontWeight: '800'},
+  subtitle: {color: C.muted, fontSize: 14, lineHeight: 20, marginBottom: 16},
+  card: {flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginBottom: 10},
+  pressed: {opacity: 0.7},
+  icon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    backgroundColor: 'rgba(124,58,237,0.28)',
     alignItems: 'center',
     justifyContent: 'center',
-    ...theme.shadow.card,
   },
-
-  settingsIcon: {
-    width: 20,
-    height: 20,
-    tintColor: theme.colors.text, // makes PNG fit your theme (remove if your PNG is already white)
-  },
-
-  logoutBtn: {
-    height: 40,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...theme.shadow.card,
-  },
-
-  logoutText: {
-    color: theme.colors.text,
-    fontSize: RFValue(12),
-    fontWeight: '800',
-  },
-
-  introCard: {
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radius.card,
-    padding: theme.spacing.cardPadding,
-    marginBottom: 14,
-    ...theme.shadow.card,
-  },
-
-  introTitle: {
-    color: theme.colors.text,
-    fontSize: RFValue(15),
-    fontWeight: '900',
-  },
-
-  introSubtitle: {
-    marginTop: 6,
-    color: theme.colors.textMuted,
-    fontSize: RFValue(11.5),
-    fontWeight: '700',
-    lineHeight: RFValue(16),
-  },
-
-  introHintRow: {
-    marginTop: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-
-  introDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 99,
-    backgroundColor: theme.colors.primary,
-    marginRight: 8,
-  },
-
-  introHintText: {
-    color: theme.colors.textSoft,
-    fontSize: RFValue(10.5),
-    fontWeight: '700',
-  },
-
-  listContent: {
-    paddingBottom: 30,
-  },
-
-  card: {
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radius.card,
-    padding: theme.spacing.cardPadding,
-    marginBottom: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    ...theme.shadow.card,
-  },
-
-  leftBlock: {
-    flex: 1,
-    paddingRight: 12,
-  },
-
-  titleText: {
-    color: theme.colors.text,
-    fontSize: RFValue(13),
-    fontWeight: '800',
-    lineHeight: RFValue(18),
-  },
-
-  viewButton: {
-    minWidth: 92,
-    height: 40,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 0,
-  },
-
-  viewButtonText: {
-    fontSize: RFValue(12),
-    fontWeight: '900',
-  },
-
-  spinner: {
-    marginTop: 60,
-  },
-
-  emptyContainer: {
-    paddingVertical: 60,
-    alignItems: 'center',
-  },
-
-  emptyText: {
-    fontSize: RFValue(14),
-    color: theme.colors.textMuted,
-    textAlign: 'center',
-    fontWeight: '700',
-  },
+  name: {flex: 1, color: C.text, fontSize: 16, fontWeight: '600'},
+  empty: {marginTop: 80},
+  emptyText: {color: C.muted, fontSize: 15, textAlign: 'center'},
 });
 
 export default Events;

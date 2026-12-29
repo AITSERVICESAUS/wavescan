@@ -1,5 +1,7 @@
 import React from 'react';
-import {Modal, View, Text, StyleSheet, TouchableOpacity} from 'react-native';
+import {Modal, Pressable, StyleSheet, Text, View} from 'react-native';
+import GlassSurface from './glass/GlassSurface';
+import {C} from './glass/tokens';
 
 const CustomAlert = ({
   visible,
@@ -13,33 +15,31 @@ const CustomAlert = ({
   showCancel = false,
 }) => {
   return (
-    <Modal transparent visible={visible} animationType="fade">
+    <Modal transparent visible={visible} animationType="fade" statusBarTranslucent>
       <View style={styles.overlay}>
-        <View style={styles.alertBox}>
-          <Text style={styles.alertTitle}>{title}</Text>
-          <Text style={styles.alertMessage}>{message}</Text>
+        <View style={styles.alertBox} accessibilityViewIsModal>
+          <GlassSurface radius={26} tint="rgba(30,31,56,0.92)" />
+          <View style={styles.body}>
+            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.message}>{message}</Text>
+          </View>
 
           {!hideButton && (
-            <View style={styles.buttonContainer}>
+            <View style={styles.buttons}>
               {showCancel && (
-                <TouchableOpacity
-                  style={[styles.button, styles.cancelButton]}
+                <Pressable
+                  accessibilityRole="button"
+                  style={({pressed}) => [styles.button, styles.cancel, pressed && styles.pressed]}
                   onPress={onClose}>
-                  <Text style={styles.cancelButtonText}>{cancelText}</Text>
-                </TouchableOpacity>
+                  <Text style={styles.cancelText}>{cancelText}</Text>
+                </Pressable>
               )}
-
-              <TouchableOpacity
-                style={[styles.button, styles.confirmButton]}
-                onPress={() => {
-                  if (onConfirm) {
-                    onConfirm();
-                  } else {
-                    onClose();
-                  }
-                }}>
-                <Text style={styles.confirmButtonText}>{confirmText}</Text>
-              </TouchableOpacity>
+              <Pressable
+                accessibilityRole="button"
+                style={({pressed}) => [styles.button, pressed && styles.pressed]}
+                onPress={onConfirm || onClose}>
+                <Text style={styles.confirmText}>{confirmText}</Text>
+              </Pressable>
             </View>
           )}
         </View>
@@ -48,61 +48,31 @@ const CustomAlert = ({
   );
 };
 
+const LINE = 'rgba(255,255,255,0.14)';
+
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.6)',
     justifyContent: 'center',
-    alignItems: 'center',
+    paddingHorizontal: 36,
   },
   alertBox: {
-    width: '80%',
-    backgroundColor: '#1e1e1e',
-    borderRadius: 12,
-    padding: 20,
-    alignItems: 'center',
-  },
-  alertTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#fff',
-    marginBottom: 10,
-  },
-  alertMessage: {
-    fontSize: 16,
-    color: '#ccc',
-    textAlign: 'center',
-    marginBottom: 20,
-  },
-  buttonContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     width: '100%',
+    maxWidth: 360,
+    alignSelf: 'center',
+    borderRadius: 26,
+    overflow: 'hidden',
   },
-  button: {
-    flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 15,
-    borderRadius: 8,
-    marginHorizontal: 5,
-    alignItems: 'center',
-  },
-  cancelButton: {
-    backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: '#666',
-  },
-  confirmButton: {
-    backgroundColor: '#5C00FF',
-  },
-  cancelButtonText: {
-    color: '#ccc',
-    fontWeight: 'bold',
-  },
-  confirmButtonText: {
-    color: '#fff',
-    fontWeight: 'bold',
-  },
+  body: {paddingHorizontal: 20, paddingTop: 20, paddingBottom: 18, alignItems: 'center'},
+  title: {fontSize: 17, fontWeight: '600', color: C.text, textAlign: 'center', marginBottom: 6},
+  message: {fontSize: 14, lineHeight: 20, color: '#C9CCE2', textAlign: 'center'},
+  buttons: {flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: LINE},
+  button: {flex: 1, minHeight: 49, alignItems: 'center', justifyContent: 'center'},
+  cancel: {borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: LINE},
+  pressed: {backgroundColor: 'rgba(255,255,255,0.08)'},
+  confirmText: {color: C.pink, fontSize: 16, fontWeight: '600'},
+  cancelText: {color: '#C9CCE2', fontSize: 16},
 });
 
 export default CustomAlert;

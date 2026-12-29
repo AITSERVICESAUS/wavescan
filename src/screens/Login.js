@@ -1,38 +1,16 @@
 import React, {Component} from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  TextInput,
-  Image,
-  StatusBar,
-  Dimensions,
-  TouchableOpacity,
-  Platform,
-} from 'react-native';
+import {Platform, Pressable, StyleSheet, Text} from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import GradientBackground from '../components/GradientBackground';
-import LoginApi from '../api/LoginApi';
-import GradientButton from '../components/GradientButton';
-import {KeyboardAwareScrollView} from 'react-native-keyboard-aware-scroll-view';
-import CustomAlert from '../components/CustomAlert';
-import Ionicons from 'react-native-vector-icons/Ionicons';
-import {RFValue} from 'react-native-responsive-fontsize';
 import * as Keychain from 'react-native-keychain';
+import LoginApi from '../api/LoginApi';
 import {deviceLoginApi} from '../api/DeviceAuthApi';
-
-const {width, height} = Dimensions.get('window');
-
-const UI = {
-  pad: width * 0.06,
-  text: '#FFFFFF',
-  muted: 'rgba(255,255,255,0.65)',
-  card: 'rgba(255,255,255,0.06)',
-  border: 'rgba(255,255,255,0.10)',
-  inputBg: 'rgba(255,255,255,0.08)',
-  primary: '#7C3AED',
-};
+import CustomAlert from '../components/CustomAlert';
+import BrandLockup from '../components/glass/BrandLockup';
+import FormScreen from '../components/glass/FormScreen';
+import GlassButton from '../components/glass/GlassButton';
+import GlassField from '../components/glass/GlassField';
+import {C} from '../components/glass/tokens';
 
 // Storage keys
 const DEVICE_ID_KEY = '@device_id';
@@ -139,10 +117,10 @@ class Login extends Component {
   constructor(props) {
     super(props);
     this.state = {
-      url: 'https://ticketwave.com.au/',
+      url: 'https://staging5.ticketwave.com.au/',
       user: '',
       pass: '',
-      secureText: true,
+      loading: false,
 
       // Alert
       alertVisible: false,
@@ -154,7 +132,7 @@ class Login extends Component {
       bioSupported: false,
       bioHasToken: false,
       bioReady: false,
-      bioTypeLabel: 'Secure Unlock',
+      bioTypeLabel: Platform.OS === 'ios' ? 'Face ID' : 'Secure Unlock',
     };
 
     // Auto unlock control
@@ -376,7 +354,7 @@ class Login extends Component {
         if (saved) {
           this.props.navigation.reset({
             index: 0,
-            routes: [{name: 'GetStart'}],
+            routes: [{name: 'Events'}],
           });
         } else {
           if (!silent) this.showAlert('Error', 'Could not save session. Please try again.');
@@ -398,10 +376,11 @@ class Login extends Component {
   };
 
   _onLogin = async () => {
-    if (!this._validate()) return;
+    if (this.state.loading || !this._validate()) return;
 
     const {url, user, pass} = this.state;
 
+    this.setState({loading: true});
     try {
       const resjson = await LoginApi(url, user, pass);
 
@@ -417,97 +396,83 @@ class Login extends Component {
       if (resjson?.status === 'SUCCESS' && (await this.saveToStorage(resjson.token))) {
         await AsyncStorage.setItem('@email', user.toLowerCase().trim());
 
-        await this.refreshBiometricState();
-
-        this.showAlert('Welcome!', 'You are logged in.', true);
-
-        setTimeout(() => {
-          this.hideAlert();
-          this.props.navigation.reset({
-            index: 0,
-            routes: [{name: 'GetStart'}],
-          });
-        }, 900);
-
+        this.props.navigation.reset({
+          index: 0,
+          routes: [{name: 'Events'}],
+        });
         return;
       }
 
       this.showAlert('Login Failed', resjson?.msg || 'Incorrect username or password.');
     } catch (err) {
       this.showAlert('Error', err?.message || 'Something went wrong. Please try again.');
+    } finally {
+      this.setState({loading: false});
     }
   };
 
   render() {
-    const {user, pass} = this.state;
+    const {user, pass, loading, bioTypeLabel} = this.state;
 
     return (
       <>
-        <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
-        <GradientBackground>
-          <KeyboardAwareScrollView
-            contentContainerStyle={styles.container}
-            enableOnAndroid={true}
-            keyboardShouldPersistTaps="handled"
-            extraScrollHeight={100}
-            showsVerticalScrollIndicator={false}>
-            <Image source={require('../assets/logo.png')} style={styles.logo} />
+        <FormScreen top={24}>
+          <BrandLockup width={208} style={styles.logo} />
 
-            <View style={styles.formContainer}>
-              <Text style={styles.title}>Login</Text>
+          <Text style={styles.title} accessibilityRole="header">
+            Log in
+          </Text>
+          <Text style={styles.subtitle}>Sign in to start scanning tickets.</Text>
 
-              {/* ✅ Button removed: Secure Unlock is auto-triggered only */}
 
-              <Text style={styles.subTopic}>Email</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="username@gmail.com"
-                onChangeText={text =>
-                  this.setState({user: text}, () => {
-                    this._autoTried = false;
-                  })
-                }
-                value={user}
-                autoCapitalize="none"
-                placeholderTextColor={UI.muted}
-              />
+          <GlassField
+            label="Email"
+            placeholder="username@gmail.com"
+            keyboardType="email-address"
+            textContentType="username"
+            autoComplete="email"
+            value={user}
+            onChangeText={text => {
+              this._autoTried = false;
+              this.setState({user: text});
+            }}
+          />
+          <GlassField
+            label="Password"
+            placeholder="Password"
+            password
+            textContentType="password"
+            autoComplete="current-password"
+            returnKeyType="go"
+            onSubmitEditing={this._onLogin}
+            value={pass}
+            onChangeText={text => {
+              this._autoTried = false;
+              this.setState({pass: text});
+            }}
+          />
 
-              <Text style={styles.subTopic}>Password</Text>
-              <View style={styles.passwordContainer}>
-                <TextInput
-                  style={styles.passwordInput}
-                  placeholder="Password"
-                  onChangeText={text =>
-                    this.setState({pass: text}, () => {
-                      this._autoTried = false;
-                    })
-                  }
-                  value={pass}
-                  secureTextEntry={this.state.secureText}
-                  placeholderTextColor={UI.muted}
-                />
-                <Ionicons
-                  name={this.state.secureText ? 'eye-off' : 'eye'}
-                  size={22}
-                  color={UI.muted}
-                  onPress={() => this.setState(prev => ({secureText: !prev.secureText}))}
-                  style={styles.eyeIcon}
-                />
-              </View>
+          <GlassButton
+            text={loading ? 'Logging in...' : 'Log In'}
+            onPress={this._onLogin}
+            disabled={loading}
+          />
+          <GlassButton
+            variant="secondary"
+            icon="finger-print"
+            text={bioTypeLabel === 'Secure Unlock' ? bioTypeLabel : `Unlock with ${bioTypeLabel}`}
+            onPress={() => this._onBiometricLogin()}
+            disabled={loading}
+            style={styles.unlock}
+          />
 
-              <GradientButton text="Log In" onPress={this._onLogin} />
-
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() =>
-                  this.props.navigation.navigate('ResetPassword', {url: this.state.url})
-                }
-                style={styles.resetBtn}>
-                <Text style={styles.resetBtnText}>Reset Password</Text>
-              </TouchableOpacity>
-            </View>
-          </KeyboardAwareScrollView>
-        </GradientBackground>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => this.props.navigation.navigate('ResetPassword', {url: this.state.url})}
+            style={({pressed}) => [styles.reset, pressed && styles.pressed]}>
+            <Text style={styles.resetText}>Reset Password</Text>
+          </Pressable>
+        </FormScreen>
 
         <CustomAlert
           visible={this.state.alertVisible}
@@ -522,96 +487,13 @@ class Login extends Component {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: UI.pad,
-    paddingBottom: height * 0.04,
-  },
-
-  logo: {
-    width: 170,
-    height: 170,
-    alignSelf: 'center',
-    marginBottom: height * 0.03,
-    resizeMode: 'contain',
-    opacity: 0.95,
-  },
-
-  formContainer: {
-    backgroundColor: UI.card,
-    borderWidth: 1,
-    borderColor: UI.border,
-    borderRadius: 18,
-    padding: 16,
-  },
-
-  title: {
-    fontSize: RFValue(18),
-    color: UI.text,
-    marginBottom: 14,
-    fontWeight: '800',
-    textAlign: 'left',
-  },
-
-  subTopic: {
-    fontSize: RFValue(12),
-    color: UI.muted,
-    marginBottom: 8,
-    textAlign: 'left',
-    fontWeight: '600',
-  },
-
-  input: {
-    height: 50,
-    borderRadius: 12,
-    backgroundColor: UI.inputBg,
-    borderWidth: 1,
-    borderColor: UI.border,
-    marginBottom: 12,
-    paddingHorizontal: 14,
-    fontSize: RFValue(13),
-    color: UI.text,
-  },
-
-  passwordContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 12,
-    backgroundColor: UI.inputBg,
-    borderWidth: 1,
-    borderColor: UI.border,
-    marginBottom: 14,
-    paddingHorizontal: 14,
-    height: 50,
-  },
-
-  passwordInput: {
-    flex: 1,
-    fontSize: RFValue(13),
-    color: UI.text,
-  },
-
-  eyeIcon: {
-    paddingLeft: 10,
-  },
-
-  resetBtn: {
-    marginTop: 10,
-    height: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: UI.border,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  resetBtnText: {
-    color: UI.text,
-    fontSize: RFValue(13),
-    fontWeight: '700',
-  },
+  logo: {marginBottom: 36},
+  title: {color: C.text, fontSize: 30, lineHeight: 36, fontWeight: '800'},
+  subtitle: {color: C.muted, fontSize: 14, lineHeight: 20, marginBottom: 17},
+  unlock: {marginTop: 12},
+  reset: {alignSelf: 'center', minHeight: 44, paddingHorizontal: 16, marginTop: 4, justifyContent: 'center'},
+  resetText: {color: C.pink, fontSize: 14, fontWeight: '600'},
+  pressed: {opacity: 0.6},
 });
 
 export default Login;

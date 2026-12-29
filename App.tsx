@@ -1,44 +1,69 @@
 import React from 'react';
-import {NavigationContainer} from '@react-navigation/native';
+import {DefaultTheme, NavigationContainer} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
-import Login from './src/screens/Login';
-import Events from './src/screens/Events';
-import ListTickets from './src/screens/ListTickets';
-import ScanBarcode from './src/screens/ScanBarcode';
 import AuthLoadingScreen from './src/screens/AuthLoadingScreen';
-import GetStart from './src/screens/GetStart';
-import History from './src/screens/History';
-import TicketView from './src/screens/TicketView';
-import PdfViewer from './src/screens/PdfViewer';
-import ResetPassword from './src/screens/ResetPassword';
-import SecuritySettingsScreen from './src/screens/SecuritySettingsScreen';
+
 const Stack = createNativeStackNavigator();
 
+// Dark background between screens, so transitions never flash white.
+const theme = {
+  ...DefaultTheme,
+  colors: {...DefaultTheme.colors, background: '#0A0A12'},
+};
+
+// Screens load on first visit (getComponent), so the camera, PDF and other
+// heavy modules don't slow down app start.
 function App() {
   return (
-    // <>
-    <NavigationContainer>
-      <Stack.Navigator initialRouteName="AuthLoadingScreen">
-        <Stack.Screen
-          name="AuthLoadingScreen"
-          component={AuthLoadingScreen}
-          options={{headerShown: false}}
-        />
+    <NavigationContainer theme={theme}>
+      <Stack.Navigator
+        initialRouteName="AuthLoadingScreen"
+        screenOptions={{headerShown: false}}>
+        <Stack.Screen name="AuthLoadingScreen" component={AuthLoadingScreen} />
         <Stack.Screen
           name="Login"
-          component={Login}
-          options={{headerShown: false}}
+          getComponent={() => require('./src/screens/Login').default}
         />
-        <Stack.Screen name="GetStart" component={GetStart} options={{headerShown: false}}/>
-        <Stack.Screen name="Events" component={Events} options={{headerShown: false}}/>
-        <Stack.Screen name="ListTickets" component={ListTickets} options={{headerShown: false}}/>
-        <Stack.Screen name="PdfViewer" component={PdfViewer} />
-        <Stack.Screen name="ScanBarcode" component={ScanBarcode} options={{headerShown: false}} />
-        <Stack.Screen name="History" component={History} options={{headerShown: false}} />
-        <Stack.Screen name='TicketView' component={TicketView} options={{headerShown:false}}/>
-        <Stack.Screen name="ResetPassword" component={ResetPassword} />
-        <Stack.Screen name="SecuritySettings" component={SecuritySettingsScreen} options={{ headerShown: false }}
-/>
+        <Stack.Screen
+          name="GetStart"
+          getComponent={() => require('./src/screens/GetStart').default}
+          options={{animation: 'fade'}}
+        />
+        <Stack.Screen
+          name="Events"
+          getComponent={() => require('./src/screens/Events').default}
+        />
+        <Stack.Screen
+          name="ListTickets"
+          getComponent={() => require('./src/screens/ListTickets').default}
+        />
+        <Stack.Screen
+          name="PdfViewer"
+          getComponent={() => require('./src/screens/PdfViewer').default}
+          options={{headerShown: true}}
+        />
+        <Stack.Screen
+          name="ScanBarcode"
+          getComponent={() => require('./src/screens/ScanBarcode').default}
+          options={{animation: 'fade'}}
+        />
+        <Stack.Screen
+          name="History"
+          getComponent={() => require('./src/screens/History').default}
+          options={{animation: 'fade'}}
+        />
+        <Stack.Screen
+          name="TicketView"
+          getComponent={() => require('./src/screens/TicketView').default}
+        />
+        <Stack.Screen
+          name="ResetPassword"
+          getComponent={() => require('./src/screens/ResetPassword').default}
+        />
+        <Stack.Screen
+          name="SecuritySettings"
+          getComponent={() => require('./src/screens/SecuritySettingsScreen').default}
+        />
       </Stack.Navigator>
     </NavigationContainer>
   );

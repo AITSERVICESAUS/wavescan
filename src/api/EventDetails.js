@@ -1,11 +1,14 @@
-const EventDetails = (url, event_id) =>
-  fetch(url + 'wp-json/meup/v1/event_detail/', {
+const {apiFetch} = require('./http');
+// The server only answers for a signed-in account that may scan this event.
+const EventDetails = (url, event_id, token) =>
+  apiFetch(url + 'wp-json/meup/v1/event_detail/', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
       event_id: event_id.toString(),
+      token,
     }),
   })
     .then((res) => res.json())

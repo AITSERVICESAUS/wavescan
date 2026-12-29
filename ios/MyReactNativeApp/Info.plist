@@ -37,6 +37,8 @@
 	<string>We use the camera to scan QR codes for tickets.
  We use the camera to scan QR codes for tickets.
 We use the camera to scan QR codes for ticket validation.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Use Face ID to unlock WaveScan without typing your password.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>We use your location to check in at events.</string>
 	<key>UIAppFonts</key>

@@ -55,6 +55,18 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       in: window,
       launchOptions: appDelegate.launchOptions
     )
+
+    // Keep the launch screen up until the first JS frame, so there is no white flash.
+    if let rootView = window.rootViewController?.view {
+      rootView.backgroundColor = UIColor(red: 10 / 255, green: 10 / 255, blue: 18 / 255, alpha: 1)
+      if let hostingView = rootView as? RCTSurfaceHostingProxyRootView,
+         let launchView = UIStoryboard(name: "LaunchScreen", bundle: nil)
+           .instantiateInitialViewController()?.view {
+        hostingView.loadingView = launchView
+        hostingView.loadingViewFadeDelay = 0
+        hostingView.loadingViewFadeDuration = 0.1
+      }
+    }
   }
 }
 

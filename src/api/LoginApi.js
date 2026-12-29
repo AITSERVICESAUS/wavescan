@@ -1,5 +1,6 @@
+const {apiFetch} = require('./http');
 const LoginApi = async (url, user, pass) => {
-  const response = await fetch(`${url}wp-json/meup/v1/login/`, {
+  const response = await apiFetch(`${url}wp-json/meup/v1/login/`, {
     method: 'POST',
     headers: {
       Accept: 'application/json',
