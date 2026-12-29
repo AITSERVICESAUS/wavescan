@@ -3,9 +3,9 @@ import {ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 
+import {eventHistory} from '../api/eventHistory';
 import getToken from '../api/getToken';
 import TicketDetail from '../api/TicketDetails';
-import Tickets_by_events from '../api/Tickets_by_events';
 import BottomNavBar, {useNavBarHeight} from '../components/BottomNavBar';
 import AuroraBackground from '../components/glass/AuroraBackground';
 import {Card, Pill, SourcePill} from '../components/glass/Card';
@@ -81,14 +81,14 @@ class History extends Component {
   // pull: keep the current list on screen while it reloads.
   fetchTickets = async ({pull = false} = {}) => {
     this.setState(pull ? {refreshing: true} : {loading: true, failed: false});
-    const event = await Tickets_by_events(await getToken(), this.props.route.params.eid);
-    if (pull && !event) {
+    const loaded = await eventHistory(await getToken(), this.props.route.params.eid);
+    if (pull && !loaded) {
       this.setState({refreshing: false});
       return;
     }
-    const tickets = (event?.tickets || []).filter(isScanned);
+    const tickets = (loaded || []).filter(isScanned);
     this.setState(
-      {tickets: sortTickets(tickets), loading: false, refreshing: false, failed: !event},
+      {tickets: sortTickets(tickets), loading: false, refreshing: false, failed: !loaded},
       this.enrichNextBatch,
     );
   };
