@@ -23,7 +23,7 @@ export default function SeatPreview({data, select}) {
   const [detail, setDetail] = useState('');
   if (!data?.sections?.length) return null;
   return (
-    <Card style={{marginTop: 16}}>
+    <Card style={s.card}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{expanded: open}}
@@ -110,6 +110,7 @@ export default function SeatPreview({data, select}) {
   );
 }
 const s = StyleSheet.create({
+  card: {marginTop: 16, padding: 16},
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
